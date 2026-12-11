@@ -1,0 +1,192 @@
+<style>
+        :root {
+            color-scheme: dark;
+            --c: #19f4ff;
+            --p: #ff2bd6;
+            --v: #9b5cff
+        }
+
+        * {
+            box-sizing: border-box
+        }
+
+        html,
+        body {
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: #03000b;
+            color: #e8e4ff;
+            font-family: "Trebuchet MS", Verdana, sans-serif;
+            user-select: none
+        }
+
+        canvas {
+            display: block
+        }
+
+        .hide {
+            display: none !important
+        }
+
+        .scr {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: radial-gradient(#0000, #03000bcc);
+            padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+            overflow: auto
+        }
+
+        h1 {
+            font-size: clamp(30px, 7vw, 72px);
+            margin: 0;
+            letter-spacing: .12em;
+            color: #fff;
+            text-shadow: 0 0 12px var(--c), 0 0 40px var(--p)
+        }
+
+        h2 {
+            margin: 0 0 6px;
+            color: var(--c);
+            text-shadow: 0 0 14px var(--c)
+        }
+
+        button {
+            font: inherit;
+            font-weight: 700;
+            letter-spacing: .1em;
+            color: #fff;
+            background: #120a30aa;
+            border: 2px solid var(--c);
+            border-radius: 6px;
+            padding: 10px 26px;
+            min-width: 240px;
+            cursor: pointer;
+            box-shadow: 0 0 14px #19f4ff55, inset 0 0 12px #19f4ff22;
+            transition: .15s
+        }
+
+        button:hover,
+        button:focus-visible {
+            background: #19f4ff33;
+            box-shadow: 0 0 26px var(--c);
+            outline: none
+        }
+
+        button.p {
+            border-color: var(--p);
+            box-shadow: 0 0 14px #ff2bd655
+        }
+
+        button:disabled {
+            opacity: .35;
+            cursor: default
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 6px;
+            max-width: 760px;
+            width: 100%
+        }
+
+        .grid button {
+            min-width: 0;
+            padding: 8px 0
+        }
+
+        .grid button.d {
+            border-color: #7dff4f
+        }
+
+        .grid button.l {
+            opacity: .3;
+            cursor: default
+        }
+
+        .row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            justify-content: space-between;
+            width: min(460px, 100%);
+            padding: 6px 0;
+            border-bottom: 1px solid #ffffff22
+        }
+
+        .row button {
+            min-width: 110px;
+            padding: 6px 10px
+        }
+
+        .sw {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            display: inline-block;
+            vertical-align: middle;
+            margin-right: 8px
+        }
+
+        #hud {
+            position: fixed;
+            top: calc(8px + env(safe-area-inset-top));
+            left: 12px;
+            right: 12px;
+            display: flex;
+            gap: 18px;
+            align-items: center;
+            font-weight: 700;
+            pointer-events: none;
+            text-shadow: 0 0 8px var(--c)
+        }
+
+        #hud b {
+            color: var(--c)
+        }
+
+        .bar {
+            flex: 1;
+            height: 8px;
+            background: #ffffff1f;
+            border-radius: 4px;
+            overflow: hidden
+        }
+
+        .bar i {
+            display: block;
+            height: 100%;
+            width: 0;
+            background: linear-gradient(90deg, var(--c), var(--p))
+        }
+
+        #hC {
+            color: #555
+        }
+
+        #hC.on {
+            color: #7dff4f;
+            text-shadow: 0 0 10px #7dff4f
+        }
+
+        #tip {
+            position: fixed;
+            bottom: 10px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 12px;
+            opacity: .6;
+            pointer-events: none
+        }
+
+        input[type=range] {
+            accent-color: var(--p)
+        }
+    </style>

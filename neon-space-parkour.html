@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="utf-8">
+    <title>NEON SPACE PARKOUR</title>
+    <meta name="claude:search"
+        content="3D browser parkour game in space. Third-person obby with 100 procedurally generated neon levels, moving platforms, lasers, spinning beams, checkpoints, crystals, shop and saved progress. Similar to Roblox obby.">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+    <div id="hud" class="hide"><span>LEVEL <b id="hL"></b></span><span>◆ <b id="hG"></b></span><span
+            id="hT"></span><span>FALLS <b id="hF"></b></span><span id="hC">CHECKPOINT</span>
+        <div class="bar"><i id="hP"></i></div>
+    </div>
+    <div id="tip" class="hide">WASD — движение · SPACE — прыжок · SHIFT — бег · мышь (клик/перетаскивание) или Q/E —
+        камера · ESC — пауза</div>
+    <div class="scr" id="main">
+        <h1>NEON SPACE PARKOUR</h1>
+        <div id="wn" style="margin-bottom:14px;opacity:.7"></div>
+        <button data-go="" id="play">PLAY</button><button data-go="lv">LEVEL SELECT</button><button
+            data-go="set">SETTINGS</button><button data-go="shop">SHOP</button><button
+            data-go="stat">STATISTICS</button>
+    </div>
+    <div class="scr hide" id="lv">
+        <h2>LEVEL SELECT</h2>
+        <div class="grid" id="lg"></div><button data-go="main">BACK</button>
+    </div>
+    <div class="scr hide" id="shop">
+        <h2>SHOP · ◆ <span id="sg"></span></h2>
+        <div id="sl"></div><button data-go="main">BACK</button>
+    </div>
+    <div class="scr hide" id="stat">
+        <h2>STATISTICS</h2>
+        <div id="st"></div><button data-go="main">BACK</button>
+    </div>
+    <div class="scr hide" id="set">
+        <h2>SETTINGS</h2>
+        <div class="row">Volume<input id="sv" type="range" min="0" max="1" step=".05"></div>
+        <div class="row">Sound<button id="sm"></button></div>
+        <div class="row">Music<button id="smu"></button></div>
+        <div class="row">Graphics<button id="sq"></button></div>
+        <div class="row">Progress<button id="sr" class="p">RESET</button></div>
+        <button id="sb">BACK</button>
+    </div>
+    <div class="scr hide" id="pause">
+        <h2>PAUSE</h2><button id="bc">CONTINUE</button><button id="br">RESTART</button><button
+            data-go="set">SETTINGS</button><button id="bm">MAIN MENU</button>
+    </div>
+    <div class="scr hide" id="win">
+        <h1 id="wt">LEVEL COMPLETE</h1>
+        <div id="wi"></div><button id="wnx">NEXT LEVEL</button><button id="wr">REPLAY</button><button id="wm">MAIN
+            MENU</button>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        const $ = i => document.getElementById(i),
+            T3 = THREE,
+            SAVE = 'nsp_v1';
+        let S = {
+            unlocked: 1,
+            done: {},
+            best: {},
+            gems: 0,
+            owned: ['c0', 't0'],
+            skin: 'c0',
+            trail: 't0',
+            vol: .6,
+            mute: false,
+            music: true,
+            falls: 0,
+            q: 2,
+            plays: 0
+        };
+        try {
+            Object.assign(S, JSON.parse(localStorage.getItem(SAVE) || '{}'))
+        } catch (e) {}
+        const save = () => {
+            try {
+                localStorage.setItem(SAVE, JSON.stringify(S))
+            } catch (e) {}
+        };
+        const SK = [
+            ['c0', 'Cyan', 0, 0x19f4ff],
+            ['c1', 'Magenta', 30, 0xff2bd6],
+            ['c2', 'Violet', 60, 0x9b5cff],
+            ['c3', 'Lime', 90, 0x7dff4f],
+            ['c4', 'Gold', 150, 0xffc400],
+            ['c5', 'Crimson', 200, 0xff3355]
+        ];
+        const TR = [
+            ['t0', 'Cyan trail', 0, 0x19f4ff],
+            ['t1', 'Pink trail', 25, 0xff4fd8],
+            ['t2', 'Gold sparks', 80, 0xffd34d],
+            ['t3', 'Green aura', 120, 0x6dff8a]
+        ];
+        const WN = ['NEON BEGINNER', 'CYBER SPACE', 'PURPLE GALAXY', 'LASER WORLD', 'CRYSTAL DIMENSION', 'VOID ZONE',
+            'NEON FACTORY', 'GALACTIC NIGHTMARE', 'EXTREME DIMENSION', 'IMPOSSIBLE SPACE'
+        ];
+        const wname = n => n == 100 ? 'FINAL CHAMPION' : WN[Math.min(9, (n - 1) / 10 | 0)];
+        const PAL = [
+            [0x19f4ff, 0xff2bd6, 0x0b1230],
+            [0x19f4ff, 0x7a5cff, 0x0a1033],
+            [0xb26bff, 0xff4fd8, 0x180a33],
+            [0xff2b6a, 0x19f4ff, 0x240a1c],
+            [0x7ff6ff, 0xd9a6ff, 0x0c2030],
+            [0x6a5cff, 0x19f4ff, 0x07071c],
+            [0xffb020, 0x19f4ff, 0x1a1208],
+            [0xff2bd6, 0xa6ff4f, 0x1a0a26],
+            [0xff3355, 0xffd34d, 0x200a10],
+            [0xffffff, 0xff2bd6, 0x14061f]
+        ];
+        // 0 static 1 slide 2 lift 3 vanish 4 glass 5 spinning beam 6 laser 7 bouncing block
+        const WT = [
+            [0],
+            [0, 0, 1, 6],
+            [0, 0, 1, 0],
+            [5, 6, 5, 6, 0],
+            [4, 3, 3, 2, 0],
+            [0, 0, 4],
+            [1, 2, 5, 7, 1],
+            [1, 3, 5, 6, 2, 4],
+            [3, 5, 6, 1, 2],
+            [3, 5, 6, 1, 2, 7]
+        ];
+        // audio
+        let AC, MG;
+        const ac = () => {
+            if (!AC) {
+                AC = new(window.AudioContext || window.webkitAudioContext)();
+                MG = AC.createGain();
+                MG.connect(AC.destination)
+            }
+            MG.gain.value = S.mute ? 0 : S.vol;
+            if (AC.state == 'suspended') AC.resume()
+        };
+
+        function tone(f, d, ty = 'sine', v = .2, f2) {
+            if (!AC || S.mute) return;
+            const t = AC.currentTime,
+                o = AC.createOscillator(),
+                g = AC.createGain();
+            o.type = ty;
+            o.frequency.setValueAtTime(f, t);
+            if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+            g.gain.setValueAtTime(v, t);
+            g.gain.exponentialRampToValueAtTime(.001, t + d);
+            o.connect(g);
+            g.connect(MG);
+            o.start();
+            o.stop(t + d)
+        }
+        const SF = {
+            jump: () => tone(300, .2, 'square', .07, 700),
+            land: () => tone(150, .12, 'sine', .25, 60),
+            gem: () => {
+                tone(900, .15, 'triangle', .2, 1400);
+                setTimeout(() => tone(1400, .2, 'triangle', .15), 80)
+            },
+            cp: () => {
+                tone(500, .2, 'sine', .2);
+                setTimeout(() => tone(800, .3, 'sine', .2), 120)
+            },
+            fall: () => tone(500, .7, 'sawtooth', .12, 50),
+            win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, .4, 'triangle', .2), i *
+                140)),
+            clk: () => tone(700, .06, 'square', .06)
+        };
+        let mi = 0;
+        setInterval(() => {
+            if (!AC || !S.music || S.mute || state == 'boot') return;
+            const sc = [220, 262, 294, 330, 392, 440, 524];
+            tone(sc[(Math.random() * 7) | 0] * (mi % 8 == 0 ? .5 : 1), 2.2, 'sine', .05);
+            mi++
+        }, 520);
+        // renderer / scene
+        const R = new T3.WebGLRenderer({
+            antialias: true
+        });
+        document.body.prepend(R.domElement);
+        const sc = new T3.Scene();
+        sc.background = new T3.Color(0x03000b);
+        sc.fog = new T3.FogExp2(0x07021a, .007);
+        const cam = new T3.PerspectiveCamera(65, 1, .1, 700);
+        sc.add(new T3.AmbientLight(0x8877cc, 1));
+        const dl = new T3.DirectionalLight(0xffffff, .8);
+        dl.position.set(5, 10, 4);
+        sc.add(dl);
+        const pl = new T3.PointLight(0xffffff, 0, 14);
+        sc.add(pl);
+
+        function setQ() {
+            R.setPixelRatio([.7, 1, Math.min(devicePixelRatio, 2)][S.q]);
+            rs()
+        }
+
+        function rs() {
+            R.setSize(innerWidth, innerHeight);
+            cam.aspect = innerWidth / innerHeight;
+            cam.updateProjectionMatrix()
+        }
+        addEventListener('resize', rs);
+
+        function glowTex() {
+            const c = document.createElement('canvas');
+            c.width = c.height = 64;
+            const x = c.getContext('2d'),
+                g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+            g.addColorStop(0, '#fff');
+            g.addColorStop(1, '#0000');
+            x.fillStyle = g;
+            x.fillRect(0, 0, 64, 64);
+            return new T3.CanvasTexture(c)
+        }
+        const GT = glowTex(),
+            bg = new T3.Group();
+        sc.add(bg); {
+            const n = 3000,
+                a = new Float32Array(n * 3),
+                c = new Float32Array(n * 3),
+                col = new T3.Color();
+            for (let i = 0; i < n; i++) {
+                const u = Math.random() * 6.283,
+                    z = Math.random() * 2 - 1,
+                    r = Math.sqrt(1 - z * z) * 380;
+                a.set([r * Math.cos(u), z * 380, r * Math.sin(u)], i * 3);
+                col.setHSL([.55, .8, .9, .1][i % 4], .8, .5 + Math.random() * .5);
+                c.set([col.r, col.g, col.b], i * 3)
+            }
+            const g = new T3.BufferGeometry();
+            g.setAttribute('position', new T3.BufferAttribute(a, 3));
+            g.setAttribute('color', new T3.BufferAttribute(c, 3));
+            bg.add(new T3.Points(g, new T3.PointsMaterial({
+                size: 2,
+                sizeAttenuation: false,
+                vertexColors: true,
+                fog: false
+            })))
+        }
+        [
+            [0xff2bd6, -1, .3, -1],
+            [0x19f4ff, 1, .1, -.7],
+            [0x9b5cff, 0, .6, 1],
+            [0x3355ff, -1, -.2, .8],
+            [0xff7a2b, .8, .5, .9]
+        ].forEach(([c, x, y, z]) => {
+            const s = new T3.Sprite(new T3.SpriteMaterial({
+                map: GT,
+                color: c,
+                blending: T3.AdditiveBlending,
+                opacity: .35,
+                fog: false,
+                depthWrite: false
+            }));
+            s.scale.setScalar(380);
+            s.position.set(x, y, z).normalize().multiplyScalar(330);
+            bg.add(s)
+        });
+        [
+            [0x7a3cff, 40, -90, -230, .2],
+            [0x19c4ff, -130, 60, -260, .1],
+            [0xff4f9a, 170, -30, 180, .15]
+        ].forEach(([c, x, y, z, e], i) => {
+            const m = new T3.Mesh(new T3.SphereGeometry(30 + i * 8, 32, 20), new T3.MeshStandardMaterial({
+                color: c,
+                emissive: c,
+                emissiveIntensity: e,
+                fog: false
+            }));
+            m.position.set(x, y, z);
+            bg.add(m);
+            if (i == 0) {
+                const r = new T3.Mesh(new T3.TorusGeometry(52, 1.5, 6, 60), new T3.MeshBasicMaterial({
+                    color: 0xff2bd6,
+                    fog: false
+                }));
+                r.rotation.x = 1.3;
+                r.position.copy(m.position);
+                bg.add(r)
+            }
+        });
+        const dust = new T3.Points(new T3.BufferGeometry(), new T3.PointsMaterial({
+            size: .12,
+            color: 0x9fdcff,
+            transparent: true,
+            opacity: .6
+        }));
+        const dA = new Float32Array(900);
+        for (let i = 0; i < 900; i++) dA[i] = (Math.random() - .5) * 60;
+        dust.geometry.setAttribute('position', new T3.BufferAttribute(dA, 3));
+        dust.frustumCulled = false;
+        sc.add(dust);
+        // particles
+        const NP = 500,
+            pP = new Float32Array(NP * 3).fill(-9999),
+            pC = new Float32Array(NP * 3),
+            pV = new Float32Array(NP * 3),
+            pL = new Float32Array(NP),
+            pc = new T3.Color();
+        let pi = 0;
+        const pg = new T3.BufferGeometry();
+        pg.setAttribute('position', new T3.BufferAttribute(pP, 3));
+        pg.setAttribute('color', new T3.BufferAttribute(pC, 3));
+        const pts = new T3.Points(pg, new T3.PointsMaterial({
+            size: .3,
+            vertexColors: true,
+            blending: T3.AdditiveBlending,
+            transparent: true,
+            depthWrite: false,
+            map: GT
+        }));
+        pts.frustumCulled = false;
+        sc.add(pts);
+
+        function burst(x, y, z, col, n, sp, up = 1) {
+            pc.set(col);
+            for (let k = 0; k < n; k++) {
+                const i = pi++ % NP,
+                    a = Math.random() * 6.283,
+                    s = Math.random() * sp;
+                pP.set([x, y, z], i * 3);
+                pV.set([Math.cos(a) * s, Math.random() * sp * up, Math.sin(a) * s], i * 3);
+                pC.set([pc.r, pc.g, pc.b], i * 3);
+                pL[i] = .5 + Math.random() * .6
+            }
+        }
+
+        function upP(dt) {
+            for (let i = 0; i < NP; i++) {
+                if (pL[i] <= 0) continue;
+                pL[i] -= dt;
+                if (pL[i] <= 0) {
+                    pP[i * 3 + 1] = -9999;
+                    continue
+                }
+                for (let j = 0; j < 3; j++) pP[i * 3 + j] += pV[i * 3 + j] * dt;
+                pV[i * 3 + 1] -= 6 * dt;
+                pC[i * 3] *= .97;
+                pC[i * 3 + 1] *= .97;
+                pC[i * 3 + 2] *= .97
+            }
+            pg.attributes.position.needsUpdate = pg.attributes.color.needsUpdate = true
+        }
+        // platforms / levels
+        const LG = new T3.Group(),
+            MG2 = new T3.Group();
+        sc.add(LG, MG2);
+
+        function mkPlat(par, x, top, z, hw, hd, type, pal, k) {
+            const m = new T3.Mesh(new T3.BoxGeometry(hw * 2, .6, hd * 2), new T3.MeshStandardMaterial({
+                color: pal[2],
+                emissive: pal[k % 2],
+                emissiveIntensity: .2,
+                roughness: .5,
+                metalness: .4,
+                transparent: type == 4,
+                opacity: type == 4 ? .4 : 1
+            }));
+            const ed = new T3.LineSegments(new T3.EdgesGeometry(m.geometry), new T3.LineBasicMaterial({
+                color: pal[k % 2],
+                transparent: true
+            }));
+            const hl = new T3.Mesh(m.geometry, new T3.MeshBasicMaterial({
+                color: pal[(k + 1) % 2],
+                transparent: true,
+                opacity: .1,
+                blending: T3.AdditiveBlending,
+                depthWrite: false
+            }));
+            hl.scale.set(1.05, 1.7, 1.05);
+            const g = new T3.Group();
+            g.add(m, ed, hl);
+            g.position.set(x, top - .3, z);
+            par.add(g);
+            return {
+                g,
+                ed,
+                x,
+                y: top,
+                z,
+                bx: x,
+                by: top,
+                bz: z,
+                hw,
+                hd,
+                type,
+                vis: true,
+                t: 0,
+                st: 0,
+                dx: 0,
+                dy: 0,
+                dz: 0,
+                ax: 0,
+                amp: 0,
+                spd: 1,
+                ph: 0,
+                idx: 0
+            }
+        }
+
+        function rng(a) {
+            return () => {
+                a |= 0;
+                a = a + 0x6D2B79F5 | 0;
+                let t = Math.imul(a ^ a >>> 15, 1 | a);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296
+            }
+        }
+
+        function disp(g) {
+            g.traverse(o => {
+                o.geometry && o.geometry.dispose();
+                o.material && o.material.dispose()
+            });
+            while (g.children.length) g.remove(g.children[0])
+        }
+        let P = [],
+            HZ = [],
+            CK = [],
+            GM = [],
+            goal = null,
+            minY = 0,
+            curLv = 1;
+
+        function build(n) {
+            disp(LG);
+            P = [];
+            HZ = [];
+            CK = [];
+            GM = [];
+            curLv = n;
+            const r = rng(n * 7919 + 13),
+                d = n / 100,
+                w = Math.min(9, (n - 1) / 10 | 0),
+                pal = PAL[w],
+                N = 8 + (n * .22 | 0) + (n == 100 ? 10 : 0),
+                ext = (p, h) => Math.abs(Math.sin(h)) * p.hw + Math.abs(Math.cos(h)) * p.hd;
+            let hd = 0;
+            P.push(mkPlat(LG, 0, 0, 0, 3, 3, 0, pal, 0));
+            for (let i = 1; i <= N; i++) {
+                const pv = P[i - 1],
+                    last = i == N;
+                hd = Math.max(-1.1, Math.min(1.1, hd + (r() - .5) * (.6 + d * 1.2)));
+                let ty = (i < 3 || i % 4 == 0 || last) ? 0 : WT[w][r() * WT[w].length | 0];
+                if (n == 100 && i > N - 8 && !last) ty = [3, 5, 6, 1, 2, 7][i % 6];
+                let hw = Math.max(1.1, 2.5 - d * 1.1 + r() * .9),
+                    hz = hw;
+                if ((w == 2 || w == 5 || w == 9) && i % 3 == 2 && ty == 0) {
+                    if (Math.abs(Math.sin(hd)) > .7) {
+                        hw = 3.3;
+                        hz = .9
+                    } else {
+                        hw = .9;
+                        hz = 3.3
+                    }
+                }
+                if (ty == 5 || ty == 6) {
+                    hw = hz = 3
+                }
+                if (last) {
+                    hw = hz = n == 100 ? 9 : 4;
+                    ty = 0
+                }
+                const p = {
+                        hw,
+                        hd: hz
+                    },
+                    sl = ty == 1 || ty == 2 || ty == 7,
+                    gap = (1.2 + d * 2.6 + r() * 1.1) * (sl ? .55 : 1),
+                    dist = ext(pv, hd) + gap + ext(p, hd),
+                    dy = Math.max(-2, Math.min(1, (r() - .4) * (1 + d * 1.2)));
+                const o = mkPlat(LG, pv.bx + Math.sin(hd) * dist, pv.by + dy, pv.bz - Math.cos(hd) * dist, hw, hz, ty,
+                    pal, i);
+                o.idx = i;
+                if (ty == 1) {
+                    o.ax = r() < .5 ? 1 : 0;
+                    o.amp = 1.6 + d;
+                    o.spd = 1 + d + r() * .6;
+                    o.ph = r() * 6
+                }
+                if (ty == 2) {
+                    o.amp = 1.4;
+                    o.spd = 1 + d;
+                    o.ph = r() * 6
+                }
+                if (ty == 7) {
+                    o.amp = .8;
+                    o.spd = 3;
+                    o.ph = r() * 6
+                }
+                if (ty == 5) HZ.push({
+                    k: 'b',
+                    p: o,
+                    a: r() * 6,
+                    w: (1.2 + d * 1.6) * (r() < .5 ? -1 : 1),
+                    m: new T3.Mesh(new T3.BoxGeometry(hw * 1.9, .3, .3), new T3.MeshBasicMaterial({
+                        color: 0xff2b6a
+                    }))
+                });
+                if (ty == 6) {
+                    const bar = r() < .5;
+                    HZ.push({
+                        k: 'l',
+                        p: o,
+                        bar,
+                        ph: r() * 6,
+                        sp: 1 + d,
+                        on: true,
+                        m: new T3.Mesh(bar ? new T3.BoxGeometry(hw * 1.9, .3, .2) : new T3.BoxGeometry(.3, 2.4,
+                            .3), new T3.MeshBasicMaterial({
+                            color: 0xff2b6a
+                        }))
+                    })
+                }
+                P.push(o);
+                if (i % 4 == 0 && !last) {
+                    const m = new T3.Mesh(new T3.TorusGeometry(1.1, .08, 8, 32), new T3.MeshBasicMaterial({
+                        color: 0xffd34d
+                    }));
+                    m.position.set(o.x, o.y + 1.3, o.z);
+                    LG.add(m);
+                    CK.push({
+                        m,
+                        x: o.x,
+                        y: o.y,
+                        z: o.z,
+                        on: false
+                    })
+                }
+                if (r() < .55 && ty != 5 && ty != 6) addGem(o.x, o.y + 1.3, o.z, 1);
+                if (i == Math.floor(N / 2)) addGem(o.x + Math.cos(hd) * (o.hw + 2.8), o.y + 1, o.z + Math.sin(hd) * (o
+                    .hd + 2.8), 5)
+            }
+            HZ.forEach(h => LG.add(h.m));
+            const L = P[N];
+            goal = new T3.Mesh(new T3.TorusGeometry(1.8, .15, 8, 40), new T3.MeshBasicMaterial({
+                color: 0x7dff4f
+            }));
+            goal.position.set(L.x, L.y + 2.3, L.z);
+            LG.add(goal);
+            minY = Math.min(...P.map(p => p.by - 1.5))
+        }
+
+        function addGem(x, y, z, v) {
+            const m = new T3.Mesh(new T3.OctahedronGeometry(v > 1 ? .45 : .3), new T3.MeshBasicMaterial({
+                color: v > 1 ? 0xff2bd6 : 0x19f4ff
+            }));
+            m.position.set(x, y, z);
+            LG.add(m);
+            GM.push({
+                m,
+                v,
+                on: true
+            })
+        }
+        // hero
+        const hero = new T3.Group(),
+            HM = {};
+        (function () {
+            const body = new T3.MeshStandardMaterial({
+                    color: 0x151a33,
+                    roughness: .4,
+                    metalness: .6
+                }),
+                glow = new T3.MeshBasicMaterial({
+                    color: 0x19f4ff
+                });
+            HM.glow = glow;
+            const bx = (w, h, d, m, x, y, z, par) => {
+                const o = new T3.Mesh(new T3.BoxGeometry(w, h, d), m);
+                o.position.set(x, y, z);
+                (par || hero).add(o);
+                return o
+            };
+            HM.torso = bx(.6, .7, .35, body, 0, 1.05, 0);
+            bx(.3, .12, .37, glow, 0, 1.1, 0);
+            HM.head = bx(.42, .4, .42, body, 0, 1.6, 0);
+            bx(.34, .1, .1, glow, 0, 1.62, .2);
+            const lim = (x, y, len, w) => {
+                const g = new T3.Group();
+                g.position.set(x, y, 0);
+                hero.add(g);
+                bx(w, len, w, body, 0, -len / 2, 0, g);
+                bx(w + .02, .08, w + .02, glow, 0, -len + .05, 0, g);
+                return g
+            };
+            HM.aL = lim(-.42, 1.35, .65, .17);
+            HM.aR = lim(.42, 1.35, .65, .17);
+            HM.lL = lim(-.16, .72, .72, .2);
+            HM.lR = lim(.16, .72, .72, .2);
+            sc.add(hero)
+        })();
+
+        function skinCol() {
+            const c = SK.find(s => s[0] == S.skin)[3];
+            HM.glow.color.setHex(c)
+        }
+        // state
+        const K = {};
+        let state = 'boot',
+            prev = 'main',
+            yaw = 0,
+            pitch = .55,
+            gr = false,
+            coy = 0,
+            jb = 0,
+            standing = null,
+            sq = 0,
+            ph = 0,
+            T = 0,
+            tm = 0,
+            falls = 0,
+            lg = 0,
+            maxIdx = 0,
+            wsp = 0,
+            trT = 0,
+            lastVy = 0,
+            noFall = true,
+            over = false;
+        const p = new T3.Vector3(),
+            vel = new T3.Vector3(),
+            spawn = new T3.Vector3(),
+            dsr = new T3.Vector3(),
+            cl = new T3.Vector3(),
+            tg = new T3.Vector3();
+
+        function startLevel(n) {
+            build(n);
+            skinCol();
+            spawn.set(0, .02, 0);
+            respawn(true);
+            tm = 0;
+            falls = 0;
+            lg = 0;
+            maxIdx = 0;
+            noFall = true;
+            over = false;
+            CK.forEach(c => c.on = false);
+            yaw = 0;
+            cam.position.set(0, 6, 9);
+            cl.set(0, 1.4, 0);
+            S.plays++;
+            go('');
+            state = 'play';
+            sh('hud', 1);
+            sh('tip', 1);
+            $('hL').textContent = n;
+            setTimeout(() => {
+                try {
+                    R.domElement.requestPointerLock && R.domElement.requestPointerLock()
+                } catch (e) {}
+            }, 50);
+            $('hC').classList.remove('on')
+        }
+
+        function respawn(first) {
+            p.copy(spawn);
+            vel.set(0, 0, 0);
+            standing = null;
+            hero.rotation.y = 0;
+            burst(p.x, p.y + .8, p.z, 0xffffff, 40, 4);
+            burst(p.x, p.y + .8, p.z, SK.find(s => s[0] == S.skin)[3], 30, 3);
+            if (!first) tone(300, .4, 'sine', .2, 900)
+        }
+
+        function die() {
+            if (over) return;
+            SF.fall();
+            S.falls++;
+            falls++;
+            noFall = false;
+            save();
+            respawn()
+        }
+
+        function win() {
+            over = true;
+            state = 'win';
+            SF.win();
+            document.exitPointerLock && document.exitPointerLock();
+            const n = curLv;
+            let rw = 10 + (n / 2 | 0) + (noFall ? 15 : 0),
+                nb = !S.best[n] || tm < S.best[n];
+            if (nb) {
+                rw += S.best[n] ? 10 : 0;
+                S.best[n] = tm
+            }
+            S.done[n] = 1;
+            S.gems += rw;
+            S.unlocked = Math.max(S.unlocked, Math.min(100, n + 1));
+            save();
+            $('wt').textContent = n == 100 ? '★ CHAMPION ★' : 'LEVEL ' + n + ' COMPLETE';
+            $('wi').innerHTML =
+                `Time ${fmt(tm)}${nb?' · NEW RECORD':''}<br>Reward ◆ ${rw}${noFall?' (no falls bonus)':''}`;
+            $('wnx').classList.toggle('hide', n >= 100);
+            sh('hud', 0);
+            sh('tip', 0);
+            go('win', 1);
+            for (let i = 0; i < 6; i++) setTimeout(() => burst(p.x + (Math.random() - .5) * 8, p.y + 3 + Math.random() *
+                3, p.z + (Math.random() - .5) * 8, [0xff2bd6, 0x19f4ff, 0xffd34d][i % 3], 60, 7), i * 250)
+        }
+        const fmt = t => (t / 60 | 0) + ':' + (t % 60).toFixed(1).padStart(4, '0');
+        // ui
+        const sh = (i, v) => $(i).classList.toggle('hide', !v);
+
+        function go(id, keep) {
+            document.querySelectorAll('.scr').forEach(e => e.classList.add('hide'));
+            if (id) {
+                if (id == 'set' && state != 'boot') {
+                    prev = document.querySelector('.scr:not(.hide)') ? '' : prev
+                }
+                sh(id, 1);
+                ({
+                    lv: rLv,
+                    shop: rShop,
+                    stat: rStat,
+                    set: rSet,
+                    main: () => $('wn').textContent = ''
+                })[id] ? .()
+            }
+            if (['main', 'lv', 'shop', 'stat'].includes(id)) {
+                state = 'menu';
+                sh('hud', 0);
+                sh('tip', 0)
+            }
+        }
+        document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
+            ac();
+            SF.clk();
+            const t = b.dataset.go;
+            if (t == 'set') prev = state == 'pause' ? 'pause' : 'main';
+            if (t == '') {
+                startLevel(Math.min(S.unlocked, 100))
+            } else go(t)
+        });
+
+        function rLv() {
+            const g = $('lg');
+            g.innerHTML = '';
+            for (let n = 1; n <= 100; n++) {
+                const b = document.createElement('button');
+                b.textContent = n;
+                b.title = wname(n);
+                if (n > S.unlocked) b.className = 'l';
+                else {
+                    if (S.done[n]) b.className = 'd';
+                    b.onclick = () => {
+                        ac();
+                        startLevel(n)
+                    }
+                }
+                g.appendChild(b)
+            }
+        }
+
+        function rShop() {
+            $('sg').textContent = S.gems;
+            const l = $('sl');
+            l.innerHTML = '';
+            [
+                ['SKINS', SK, 'skin'],
+                ['TRAILS', TR, 'trail']
+            ].forEach(([h, arr, key]) => {
+                const t = document.createElement('div');
+                t.innerHTML = '<b>' + h + '</b>';
+                t.style.margin = '8px 0 0';
+                l.appendChild(t);
+                arr.forEach(it => {
+                    const own = S.owned.includes(it[0]),
+                        r = document.createElement('div');
+                    r.className = 'row';
+                    r.innerHTML =
+                        `<span><i class="sw" style="background:#${it[3].toString(16).padStart(6,'0')}"></i>${it[1]}</span>`;
+                    const b = document.createElement('button');
+                    if (S[key] == it[0]) {
+                        b.textContent = 'EQUIPPED';
+                        b.disabled = true
+                    } else if (own) {
+                        b.textContent = 'EQUIP';
+                        b.onclick = () => {
+                            S[key] = it[0];
+                            save();
+                            skinCol();
+                            rShop()
+                        }
+                    } else {
+                        b.textContent = '◆ ' + it[2];
+                        b.disabled = S.gems < it[2];
+                        b.onclick = () => {
+                            S.gems -= it[2];
+                            S.owned.push(it[0]);
+                            S[key] = it[0];
+                            save();
+                            SF.gem();
+                            skinCol();
+                            rShop()
+                        }
+                    }
+                    r.appendChild(b);
+                    l.appendChild(r)
+                })
+            })
+        }
+
+        function rStat() {
+            const bs = Object.keys(S.best);
+            $('st').innerHTML =
+                `Levels completed: ${Object.keys(S.done).length}/100<br>Unlocked: ${S.unlocked}<br>Crystals: ◆ ${S.gems}<br>Total falls: ${S.falls}<br>Attempts: ${S.plays}<br>Best times: ${bs.length?bs.slice(0,8).map(k=>k+': '+fmt(S.best[k])).join(' · ')+(bs.length>8?' …':''):'—'}`
+        }
+        const QN = ['LOW', 'MEDIUM', 'HIGH'];
+        let rc = 0;
+
+        function rSet() {
+            $('sv').value = S.vol;
+            $('sm').textContent = S.mute ? 'OFF' : 'ON';
+            $('smu').textContent = S.music ? 'ON' : 'OFF';
+            $('sq').textContent = QN[S.q];
+            $('sr').textContent = 'RESET'
+        }
+        $('sv').oninput = e => {
+            S.vol = +e.target.value;
+            ac();
+            save()
+        };
+        $('sm').onclick = () => {
+            S.mute = !S.mute;
+            ac();
+            save();
+            rSet()
+        };
+        $('smu').onclick = () => {
+            S.music = !S.music;
+            save();
+            rSet()
+        };
+        $('sq').onclick = () => {
+            S.q = (S.q + 1) % 3;
+            setQ();
+            save();
+            rSet()
+        };
+        $('sr').onclick = () => {
+            if (rc) {
+                clearTimeout(rc);
+                rc = 0;
+                S = {
+                    unlocked: 1,
+                    done: {},
+                    best: {},
+                    gems: 0,
+                    owned: ['c0', 't0'],
+                    skin: 'c0',
+                    trail: 't0',
+                    vol: S.vol,
+                    mute: S.mute,
+                    music: S.music,
+                    falls: 0,
+                    q: S.q,
+                    plays: 0
+                };
+                save();
+                skinCol();
+                rSet();
+                $('sr').textContent = 'DONE'
+            } else {
+                $('sr').textContent = 'CONFIRM?';
+                rc = setTimeout(() => {
+                    rc = 0;
+                    rSet()
+                }, 3000)
+            }
+        };
+        $('sb').onclick = () => {
+            go(prev);
+            if (prev == 'pause') state = 'pause';
+            else state = 'menu'
+        };
+
+        function pause() {
+            if (state != 'play') return;
+            state = 'pause';
+            document.exitPointerLock && document.exitPointerLock();
+            go('pause');
+            state = 'pause'
+        }
+
+        function resume() {
+            go('');
+            state = 'play';
+            sh('hud', 1);
+            sh('tip', 1);
+            try {
+                R.domElement.requestPointerLock()
+            } catch (e) {}
+        }
+        $('bc').onclick = resume;
+        $('br').onclick = () => startLevel(curLv);
+        $('bm').onclick = () => go('main');
+        $('wnx').onclick = () => startLevel(curLv + 1);
+        $('wr').onclick = () => startLevel(curLv);
+        $('wm').onclick = () => go('main');
+        // input
+        addEventListener('keydown', e => {
+            ac();
+            K[e.code] = 1;
+            if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e
+            .preventDefault();
+            if (e.code == 'Space' && !e.repeat) jb = .14;
+            if (e.code == 'Escape') {
+                state == 'play' ? pause() : state == 'pause' && resume()
+            }
+        });
+        addEventListener('keyup', e => K[e.code] = 0);
+        addEventListener('mousemove', e => {
+            if (state == 'play' && (document.pointerLockElement || e.buttons & 1)) {
+                yaw -= e.movementX * .004;
+                pitch = Math.max(.12, Math.min(1.25, pitch + e.movementY * .004))
+            }
+        });
+        R.domElement.addEventListener('click', () => {
+            if (state == 'play' && !document.pointerLockElement) try {
+                R.domElement.requestPointerLock()
+            } catch (e) {}
+        });
+        document.addEventListener('pointerlockchange', () => {
+            if (!document.pointerLockElement && state == 'play') pause()
+        });
+        // menu scene
+        const mp = []; {
+            const pal = PAL[0];
+            for (let i = 0; i < 16; i++) {
+                const q = mkPlat(MG2, Math.cos(i * 2.4) * (6 + i * 1.1), Math.sin(i * 1.7) * 3, Math.sin(i * 2.4) * (6 +
+                    i * 1.1), 1.5 + i % 3, 1.5 + (i * 7 % 3), 0, PAL[i % PAL.length], i);
+                mp.push(q)
+            }
+        }
+        // frame
+        let last = performance.now();
+
+        function frame(now) {
+            requestAnimationFrame(frame);
+            const dt = Math.min((now - last) / 1e3, .05);
+            last = now;
+            T += dt;
+            bg.position.copy(cam.position);
+            const da = dust.geometry.attributes.position.array;
+            dust.position.copy(cam.position);
+            for (let i = 1; i < 900; i += 3) {
+                da[i] += .25 * dt;
+                if (da[i] > 30) da[i] = -30
+            }
+            dust.geometry.attributes.position.needsUpdate = true;
+            const playing = state == 'play' || state == 'pause' || state == 'win';
+            LG.visible = playing;
+            hero.visible = state == 'play' || state == 'pause';
+            MG2.visible = !playing;
+            if (!playing) {
+                mp.forEach((q, i) => q.g.position.y = Math.sin(T + i) * .6);
+                cam.position.set(Math.cos(T * .12) * 26, 8 + Math.sin(T * .2) * 3, Math.sin(T * .12) * 26);
+                cam.lookAt(0, 0, 0)
+            } else {
+                if (state == 'play') play(dt);
+                upP(dt);
+            }
+            if (!playing) upP(dt);
+            pl.intensity = Math.max(0, pl.intensity - dt * 8);
+            R.render(sc, cam)
+        }
+
+        function play(dt) {
+            tm += dt;
+            if (K.KeyQ || K.ArrowLeft) yaw += 1.8 * dt;
+            if (K.KeyE || K.ArrowRight) yaw -= 1.8 * dt;
+            P.forEach(q => {
+                let nx = q.bx,
+                    ny = q.by,
+                    nz = q.bz;
+                if (q.type == 1) {
+                    const o = Math.sin(T * q.spd + q.ph) * q.amp;
+                    q.ax ? nz += o : nx += o
+                } else if (q.type == 2 || q.type == 7) ny += Math.sin(T * q.spd + q.ph) * q.amp;
+                q.dx = nx - q.x;
+                q.dy = ny - q.y;
+                q.dz = nz - q.z;
+                q.x = nx;
+                q.y = ny;
+                q.z = nz;
+                if (q.type == 3) {
+                    if (q.st == 1) {
+                        q.t += dt;
+                        q.g.visible = q.t < .5 || ((q.t * 12) | 0) % 2 == 0;
+                        if (q.t > 1.2) {
+                            q.st = 2;
+                            q.t = 0;
+                            q.vis = false;
+                            q.g.visible = false
+                        }
+                    } else if (q.st == 2) {
+                        q.t += dt;
+                        if (q.t > 2.6) {
+                            q.st = 0;
+                            q.vis = true;
+                            q.g.visible = true
+                        }
+                    }
+                }
+                q.g.position.set(q.x, q.y - .3, q.z)
+            });
+            const iy = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0),
+                ix = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0),
+                sy = Math.sin(yaw),
+                cy = Math.cos(yaw);
+            let mx = -sy * iy + cy * ix,
+                mz = -cy * iy - sy * ix;
+            const l = Math.hypot(mx, mz);
+            if (l > 0) {
+                mx /= l;
+                mz /= l
+            }
+            const run = K.ShiftLeft || K.ShiftRight,
+                sp = run ? 10 : 6.2,
+                k = Math.min(1, dt * (gr ? 10 : 3.5));
+            vel.x += (mx * sp - vel.x) * k;
+            vel.z += (mz * sp - vel.z) * k;
+            coy -= dt;
+            jb -= dt;
+            if (gr) coy = .12;
+            if (jb > 0 && coy > 0) {
+                vel.y = 10.5;
+                jb = 0;
+                coy = 0;
+                gr = false;
+                standing = null;
+                SF.jump();
+                burst(p.x, p.y + .1, p.z, SK.find(s => s[0] == S.skin)[3], 14, 2.5, .2)
+            }
+            vel.y = Math.max(-40, vel.y - 26 * dt);
+            if (!K.Space && vel.y > 4) vel.y -= 50 * dt;
+            if (standing) {
+                p.x += standing.dx;
+                p.y += standing.dy;
+                p.z += standing.dz
+            }
+            const pf = p.y;
+            lastVy = vel.y;
+            p.x += vel.x * dt;
+            p.y += vel.y * dt;
+            p.z += vel.z * dt;
+            const was = gr;
+            gr = false;
+            let st = null;
+            for (const q of P) {
+                if (!q.vis) continue;
+                const ox = Math.abs(p.x - q.x) - q.hw - .32,
+                    oz = Math.abs(p.z - q.z) - q.hd - .32;
+                if (ox > 0 || oz > 0) continue;
+                const top = q.y,
+                    bot = q.y - .6;
+                if (pf >= top - .35 && vel.y <= 0 && p.y <= top + .02) {
+                    p.y = top;
+                    vel.y = 0;
+                    gr = true;
+                    st = q
+                } else if (p.y < top - .02 && p.y + 1.7 > bot + .02) {
+                    if (vel.y > 0 && pf + 1.7 <= bot + .2) {
+                        p.y = bot - 1.7;
+                        vel.y = 0
+                    } else if (ox > oz) {
+                        p.x -= Math.sign(p.x - q.x) * ox;
+                        vel.x = 0
+                    } else {
+                        p.z -= Math.sign(p.z - q.z) * oz;
+                        vel.z = 0
+                    }
+                }
+            }
+            standing = st;
+            if (st) {
+                if (st.type == 3 && st.st == 0) st.st = 1;
+                if (st.idx > maxIdx) maxIdx = st.idx
+            }
+            if (gr && !was && lastVy < -7) {
+                SF.land();
+                sq = .18;
+                pl.position.set(p.x, p.y + .5, p.z);
+                pl.color.setHex(SK.find(s => s[0] == S.skin)[3]);
+                pl.intensity = 6;
+                burst(p.x, p.y + .1, p.z, 0xffffff, 16, 3, .3)
+            }
+            const hs = Math.hypot(vel.x, vel.z);
+            if (hs > .5) hero.rotation.y += Math.atan2(Math.sin(Math.atan2(vel.x, vel.z) - hero.rotation.y), Math.cos(
+                Math.atan2(vel.x, vel.z) - hero.rotation.y)) * Math.min(1, dt * 14);
+            trT -= dt;
+            if (gr && hs > 8 && trT <= 0) {
+                trT = .03;
+                burst(p.x, p.y + .1, p.z, TR.find(t => t[0] == S.trail)[3], 2, .6, .3)
+            }
+            // hazards
+            for (const h of HZ) {
+                const q = h.p;
+                if (h.k == 'b') {
+                    h.a += h.w * dt;
+                    h.m.position.set(q.x, q.y + .45, q.z);
+                    h.m.rotation.y = -h.a;
+                    const dx = p.x - q.x,
+                        dz = p.z - q.z,
+                        c = Math.cos(h.a),
+                        s = Math.sin(h.a),
+                        lx = dx * c - dz * s,
+                        lz = dx * s + dz * c;
+                    if (Math.abs(lz) < .5 && Math.abs(lx) < q.hw * .95 + .2 && p.y < q.y + .85 && p.y + 1.7 > q.y + .2)
+                        die()
+                } else {
+                    const ph = T * h.sp + h.ph;
+                    h.on = (T * .5 + h.ph) % 2 < 1.3;
+                    h.m.visible = h.on;
+                    let cx = q.x,
+                        cz = q.z,
+                        hx, hy, hz, cyy;
+                    if (h.bar) {
+                        cz += Math.sin(ph) * q.hd * .8;
+                        hx = q.hw * .95;
+                        hy = .15;
+                        hz = .1;
+                        cyy = q.y + .45
+                    } else {
+                        cx += Math.sin(ph) * q.hw * .8;
+                        hx = .15;
+                        hy = 1.2;
+                        hz = .15;
+                        cyy = q.y + 1.2
+                    }
+                    h.m.position.set(cx, cyy, cz);
+                    if (h.on && Math.abs(p.x - cx) < hx + .35 && Math.abs(p.z - cz) < hz + .35 && p.y < cyy + hy && p
+                        .y + 1.7 > cyy - hy) die()
+                }
+            }
+            CK.forEach((c, i) => {
+                c.m.rotation.y += dt * 2;
+                if (!c.on && Math.hypot(p.x - c.x, p.z - c.z) < 1.6 && Math.abs(p.y - c.y) < 2.5) {
+                    c.on = true;
+                    c.m.material.color.setHex(0x7dff4f);
+                    spawn.set(c.x, c.y + .02, c.z);
+                    SF.cp();
+                    $('hC').classList.add('on');
+                    burst(c.x, c.y + 1.3, c.z, 0x7dff4f, 30, 4)
+                }
+            });
+            GM.forEach(g => {
+                if (!g.on) return;
+                g.m.rotation.y += dt * 3;
+                g.m.position.y += Math.sin(T * 3 + g.m.position.x) * .004;
+                if (p.distanceTo(g.m.position) < 1.5) {
+                    g.on = false;
+                    g.m.visible = false;
+                    S.gems += g.v;
+                    SF.gem();
+                    burst(g.m.position.x, g.m.position.y, g.m.position.z, 0xffffff, 18, 3)
+                }
+            });
+            goal.rotation.z += dt * 2;
+            if (!over && Math.hypot(p.x - goal.position.x, p.z - goal.position.z) < 2 && Math.abs(p.y - (goal.position
+                    .y - 2.3)) < 2.5) win();
+            if (p.y < minY - 12) die();
+            // animation
+            const run2 = Math.min(1, hs / 6),
+                ra = hs > .5 ? hs > 8 ? 1.1 : .8 : 0;
+            ph += dt * hs * 1.5;
+            const sw = Math.sin(ph) * run2 * ra;
+            sq = Math.max(0, sq - dt);
+            if (!gr) {
+                const up = vel.y > 0;
+                HM.aL.rotation.x = HM.aR.rotation.x = up ? -2.6 : -.6;
+                HM.aL.rotation.z = -(HM.aR.rotation.z = .9);
+                HM.lL.rotation.x = up ? -.5 : .3;
+                HM.lR.rotation.x = up ? .4 : -.4
+            } else {
+                HM.aL.rotation.x = sw;
+                HM.aR.rotation.x = -sw;
+                HM.aL.rotation.z = HM.aR.rotation.z = 0;
+                HM.lL.rotation.x = -sw;
+                HM.lR.rotation.x = sw
+            }
+            hero.scale.y = 1 - (sq > 0 ? sq : 0) * 1.5;
+            hero.position.copy(p);
+            HM.torso.rotation.x = run2 * .25 * (run ? 1.4 : 1);
+            // camera
+            tg.set(p.x, p.y + 1.4, p.z);
+            cl.lerp(tg, 1 - Math.exp(-12 * dt));
+            const cp = Math.cos(pitch),
+                dd = 7.5;
+            dsr.set(cl.x + Math.sin(yaw) * cp * dd, cl.y + Math.sin(pitch) * dd, cl.z + Math.cos(yaw) * cp * dd);
+            cam.position.lerp(dsr, 1 - Math.exp(-9 * dt));
+            cam.lookAt(cl);
+            $('hG').textContent = S.gems;
+            $('hT').textContent = fmt(tm);
+            $('hF').textContent = falls;
+            $('hP').style.width = (maxIdx / (P.length - 1) * 100) + '%'
+        }
+        // init
+        setQ();
+        skinCol();
+        go('main');
+        requestAnimationFrame(frame);
+    </script>
+</body>
+
+</html>
